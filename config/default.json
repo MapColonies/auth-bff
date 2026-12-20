@@ -20,16 +20,16 @@
     "request": { "payload": { "limit": "1mb" } },
     "response": { "compression": { "enabled": true, "options": null } }
   },
-  "site": "AZURE",
   "cors": {
     "allowedDomains": ["http://localhost:3000", "https://auth.mapcolonies.net"]
   },
   "manager": {
     "enabled": true,
-    "url": "http://localhost:9"
+    "timeoutMs": 30000
   },
   "opa": {
     "enabled": true,
+    "timeoutMs": 30000,
     "servers": {}
   }
 }

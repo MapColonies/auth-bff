@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { jsLogger } from '@map-colonies/js-logger';
 import { describe, afterEach, it, expect, beforeAll, vi } from 'vitest';
 import { trace } from '@opentelemetry/api';
@@ -11,7 +13,9 @@ import { initConfig, getConfig } from '@common/config';
 const buildApp = async (configOverrides: Record<string, unknown> = {}): Promise<Application> => {
   const config = getConfig();
   const originalGet = config.get.bind(config);
-  vi.spyOn(config, 'get').mockImplementation((key: string) => (key in configOverrides ? configOverrides[key] : originalGet(key as never)));
+  vi.spyOn(config, 'get').mockImplementation((key: string) =>
+    Object.hasOwn(configOverrides, key) ? configOverrides[key] : originalGet(key as never)
+  );
 
   try {
     const [app] = await getApp({
@@ -40,6 +44,30 @@ describe('manager', function () {
   });
 
   describe('#ProxyToManager', function () {
+    describe('Happy Path', function () {
+      it('should forward to the upstream with the /manager prefix stripped', async function () {
+        let receivedUrl: string | undefined;
+        const upstream = createServer((req, res) => {
+          receivedUrl = req.url;
+          res.writeHead(StatusCodes.OK, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end('[]');
+        });
+        await new Promise<void>((resolve) => upstream.listen(0, resolve));
+        const { port } = upstream.address() as AddressInfo;
+
+        try {
+          const proxiedApp = await buildApp({ 'manager.url': `http://127.0.0.1:${port}` });
+          const response = await agent(proxiedApp).get('/manager/client?x=1').set('Origin', 'https://evil.example');
+
+          expect(response.status).toBe(StatusCodes.OK);
+          expect(receivedUrl).toBe('/client?x=1');
+          expect(response.headers['access-control-allow-origin']).toBeUndefined();
+        } finally {
+          await new Promise<void>((resolve) => upstream.close(() => resolve()));
+        }
+      });
+    });
+
     describe('Bad Path', function () {
       it('should return 503 when manager.enabled is false', async function () {
         const disabledApp = await buildApp({ 'manager.enabled': false });
@@ -65,6 +93,24 @@ describe('manager', function () {
 
         expect(response.status).toBe(StatusCodes.BAD_GATEWAY);
         expect(response.body).toMatchObject({ message: 'Auth Manager is currently unreachable' });
+      });
+
+      it('should return 502 instead of hanging when the upstream never answers', async function () {
+        const upstream = createServer(() => {
+          // never respond
+        });
+        await new Promise<void>((resolve) => upstream.listen(0, resolve));
+        const { port } = upstream.address() as AddressInfo;
+
+        try {
+          const proxiedApp = await buildApp({ 'manager.url': `http://127.0.0.1:${port}`, 'manager.timeoutMs': 200 });
+          const response = await agent(proxiedApp).get('/manager/client');
+
+          expect(response.status).toBe(StatusCodes.BAD_GATEWAY);
+        } finally {
+          upstream.closeAllConnections();
+          await new Promise<void>((resolve) => upstream.close(() => resolve()));
+        }
       });
     });
   });

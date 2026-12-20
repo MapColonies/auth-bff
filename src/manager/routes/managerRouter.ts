@@ -2,8 +2,9 @@ import { Router, type Response } from 'express';
 import httpStatus from 'http-status-codes';
 import type { FactoryFunction } from 'tsyringe';
 import { createProxyMiddleware } from 'http-proxy-middleware';
-import { SERVICES } from '@common/constants';
+import { DEFAULT_PROXY_TIMEOUT_MS, PROXY_CLIENT_TIMEOUT_GRACE_MS, SERVICES } from '@common/constants';
 import type { ConfigType } from '@common/config';
+import { stripUpstreamCorsHeaders } from '@common/proxy';
 import { authMiddleware } from '@src/common/middlewares/authMiddleware';
 
 const managerRouterFactory: FactoryFunction<Router> = (dependencyContainer) => {
@@ -17,10 +18,15 @@ const managerRouterFactory: FactoryFunction<Router> = (dependencyContainer) => {
     return router;
   }
 
+  // without timeouts a hung upstream keeps the client's request open indefinitely; on timeout the proxy ends in on.error (502)
+  const timeoutMs = config.get('manager.timeoutMs') ?? DEFAULT_PROXY_TIMEOUT_MS;
   const managerHandler = createProxyMiddleware({
     target: config.get('manager.url'),
     changeOrigin: true,
+    proxyTimeout: timeoutMs,
+    timeout: timeoutMs + PROXY_CLIENT_TIMEOUT_GRACE_MS,
     on: {
+      proxyRes: stripUpstreamCorsHeaders,
       error: (err, req, res) => {
         (res as Response).status(httpStatus.BAD_GATEWAY).json({ message: 'Auth Manager is currently unreachable' });
       },

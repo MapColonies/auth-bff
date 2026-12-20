@@ -26,6 +26,7 @@ const bffSchema = {
       properties: {
         enabled: { type: 'boolean', 'x-env-value': 'MANAGER_ENABLED' },
         url: { type: 'string', 'x-env-value': 'MANAGER_URL' },
+        timeoutMs: { type: 'integer', minimum: 1, 'x-env-value': 'MANAGER_TIMEOUT_MS' },
       },
       // url is only needed when the manager proxy is actually mounted
       if: { properties: { enabled: { const: true } } },
@@ -36,6 +37,7 @@ const bffSchema = {
       required: ['enabled'],
       properties: {
         enabled: { type: 'boolean', 'x-env-value': 'OPA_ENABLED' },
+        timeoutMs: { type: 'integer', minimum: 1, 'x-env-value': 'OPA_TIMEOUT_MS' },
         servers: {
           type: 'object',
           additionalProperties: { type: 'string' },
@@ -76,10 +78,12 @@ export interface BffConfig {
   manager: {
     enabled: boolean;
     url?: string;
+    timeoutMs?: number;
   };
   opa: {
     enabled: boolean;
     servers?: Record<string, string>;
+    timeoutMs?: number;
   };
 }
 

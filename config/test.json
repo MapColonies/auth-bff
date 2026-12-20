@@ -1,4 +1,5 @@
 {
+  "site": "AZURE",
   "manager": {
     "url": "http://127.0.0.1:9"
   },

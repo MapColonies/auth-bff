@@ -4,20 +4,23 @@ import * as schemas from '@map-colonies/schemas';
 import { getConfig, bffSchema } from '@common/config';
 import defaultConfig from '../../../config/default.json';
 
-const validBase = defaultConfig;
+// default.json deliberately has no site / manager.url (they must come from the environment)
+const validBase = { ...defaultConfig, site: 'AZURE' };
 
-const validate = (overrides: Record<string, unknown>): { valid: boolean; errors: string } => {
+const validateRaw = (data: unknown): { valid: boolean; errors: string } => {
   const ajv = new Ajv({ strict: false, allErrors: true });
   // the boilerplate schema $refs other shared schemas by $id
   for (const candidate of Object.values(schemas)) {
     if (typeof candidate === 'object' && '$id' in candidate) {
-      ajv.addSchema(candidate as object);
+      ajv.addSchema(candidate);
     }
   }
   const fn = ajv.compile(bffSchema);
-  const valid = fn({ ...validBase, ...overrides });
+  const valid = fn(data);
   return { valid, errors: ajv.errorsText(fn.errors) };
 };
+
+const validate = (overrides: Record<string, unknown>): { valid: boolean; errors: string } => validateRaw({ ...validBase, ...overrides });
 
 describe('config', () => {
   describe('#getConfig', () => {
@@ -46,6 +49,14 @@ describe('config', () => {
         const result = validate({ manager: { enabled: true }, opa: { enabled: false } });
 
         expect(result.valid).toBe(false);
+        expect(result.errors).toContain('url');
+      });
+
+      it('should reject default.json as-is, so a pod without MANAGER_URL and SITE fails at startup', function () {
+        const result = validateRaw(defaultConfig);
+
+        expect(result.valid).toBe(false);
+        expect(result.errors).toContain('site');
         expect(result.errors).toContain('url');
       });
 

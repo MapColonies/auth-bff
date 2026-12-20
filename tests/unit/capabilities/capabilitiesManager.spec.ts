@@ -11,8 +11,7 @@ describe('CapabilitiesManager', () => {
   let logger: Logger;
 
   beforeAll(async function () {
-    // ← async added
-    logger = await jsLogger({ enabled: false }); // ← await added
+    logger = await jsLogger({ enabled: false });
   });
 
   beforeEach(function () {
@@ -46,20 +45,21 @@ describe('CapabilitiesManager', () => {
         });
       });
 
-      it('should return an empty environments array when opa.servers is empty', function () {
-        configMock.get.mockImplementation((key: string) => {
-          const values: Record<string, unknown> = {
-            site: 'AZURE',
-            'opa.servers': {},
-            'manager.enabled': false,
-            'opa.enabled': false,
-          };
-          return values[key];
-        });
+      it('should return an empty environments array when opa is enabled but opa.servers is empty', function () {
+        configMock.get.mockImplementation((key: string) => ({ site: 'AZURE', 'opa.servers': {}, 'manager.enabled': true, 'opa.enabled': true })[key]);
+
+        expect(capabilitiesManager.getCapabilities().environments).toEqual([]);
+      });
+
+      it('should return no environments when opa is disabled even if servers are configured', function () {
+        configMock.get.mockImplementation(
+          (key: string) => ({ site: 'AZURE', 'opa.servers': { prod: 'http://opa-prod:8181' }, 'manager.enabled': true, 'opa.enabled': false })[key]
+        );
 
         const capabilities = capabilitiesManager.getCapabilities();
 
         expect(capabilities.environments).toEqual([]);
+        expect(capabilities.features.opaEnabled).toBe(false);
       });
     });
   });

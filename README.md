@@ -61,7 +61,8 @@ POST /opa/prod/evaluate/authz/allow  →  POST http://opa-prod:8181/v1/data/auth
 | Toggle | `opa.enabled: false` | `503` |
 | Method filter | Any method except `GET` / `POST` | `405` |
 | Environment validation | Environment not in config | `404` |
-| Proxy error | OPA server unreachable | `502 { message, environment, targetUrl }` |
+| Path required | Empty document path (`/opa/{env}/evaluate/`) | `400 { "message": "Missing OPA document path" }` |
+| Proxy error | OPA server unreachable or timed out (`opa.timeoutMs`) | `502 { message, environment, targetUrl }` |
 
 Only `GET` and `POST` are permitted — `PUT`, `PATCH`, and `DELETE` are blocked to prevent policy modification through the BFF.
 
@@ -102,10 +103,12 @@ All configuration is managed through `@map-colonies/config`. In development, it 
   },
   "manager": {
     "enabled": true,
-    "url": "http://auth-manager.internal:8080"
+    "url": "http://auth-manager.internal:8080",
+    "timeoutMs": 30000
   },
   "opa": {
     "enabled": true,
+    "timeoutMs": 30000,
     "servers": {
       "prod": "http://opa-prod.internal:8181",
       "stage": "http://opa-stage.internal:8181",
@@ -116,6 +119,17 @@ All configuration is managed through `@map-colonies/config`. In development, it 
 ```
 
 The `manager.enabled` and `opa.enabled` flags allow individual proxy routes to be disabled per deployment without a code change or redeployment of the UI.
+
+`config/default.json` deliberately does **not** set `site` or `manager.url`: they must come from the environment (`SITE`, `MANAGER_URL`), so a pod that is missing them fails schema validation at startup instead of booting and returning `502` forever. For local development, set them in a git-ignored `config/local.json` or as environment variables.
+
+| Field | Env variable |
+|---|---|
+| `site` | `SITE` |
+| `cors.allowedDomains` | `CORS_ALLOWED_DOMAINS` (JSON array) |
+| `manager.enabled` / `manager.url` / `manager.timeoutMs` | `MANAGER_ENABLED` / `MANAGER_URL` / `MANAGER_TIMEOUT_MS` |
+| `opa.enabled` / `opa.servers` / `opa.timeoutMs` | `OPA_ENABLED` / `OPA_SERVERS` (JSON object) / `OPA_TIMEOUT_MS` |
+
+`manager.timeoutMs` and `opa.timeoutMs` (default `30000`) bound how long a request waits for a hung upstream before it ends in a `502`.
 
 ## Development
 
@@ -167,12 +181,12 @@ Request
   │
   ├── /capabilities ──────────► CapabilitiesController → CapabilitiesManager → config
   │
-  ├── /manager/* ─────────────► managerEnabledMiddleware → authMiddleware → proxy
+  ├── /manager/* ─────────────► authMiddleware → proxy          (503 if manager.enabled is false)
   │                                                                           │
   │                                                               http://auth-manager
   │
-  └── /opa/{env}/evaluate/* ──► opaEnabledMiddleware → methodFilterMiddleware
-                                  → environmentMiddleware → authMiddleware → proxy
+  └── /opa/{env}/evaluate/* ──► methodFilter → environment → pathRequired
+                                  → authMiddleware → proxy      (503 if opa.enabled is false)
                                                                               │
                                                               http://opa-{env}:8181
                                                               /v1/data/{policy path}
@@ -194,8 +208,9 @@ PR titles must include a Jira issue key (format: `MAPCO-1234`), e.g. [MAPCO-9305
 
 ## Deployment
 
-The service is deployed as a Kubernetes workload using the Helm chart in the `helm/` directory. Configuration is injected per environment via Helm values — the Docker image is identical across all environments.
-
-```bash
-helm upgrade --install auth-manager-bff ./helm -f helm/values-prod.yaml
-```
+> **Not deployable yet.**
+>
+> - The Helm chart in `helm/` is still the boilerplate chart ([MAPCO-12424](https://mapcolonies.atlassian.net/browse/MAPCO-12424)): it injects none of the BFF variables (`SITE`, `MANAGER_*`, `OPA_*`, `CORS_ALLOWED_DOMAINS`), and there are no per-environment values files.
+> - The image as built crashes on startup unless `CONFIG_OFFLINE_MODE=true` is set, because the `opala/bff/v1` schema is not on the config server yet ([MAPCO-12756](https://mapcolonies.atlassian.net/browse/MAPCO-12756)).
+>
+> Once both are done, the image stays identical across environments and configuration is injected per environment via Helm values.

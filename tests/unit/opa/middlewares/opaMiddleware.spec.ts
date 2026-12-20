@@ -79,7 +79,7 @@ describe('opaMiddleware', () => {
         configMock.get.mockReturnValue({ prod: 'http://opa-prod:8181' });
         const middleware = createOpaEnvironmentMiddleware(configMock);
 
-        const req = mockRequest({ params: { environment: 'prod' } as Record<string, string> });
+        const req = mockRequest({ params: { environment: 'prod' } });
         const res = mockResponse();
         const next: NextFunction = vi.fn();
 
@@ -95,7 +95,7 @@ describe('opaMiddleware', () => {
       it('should respond with 400 when environment param is empty', function () {
         const middleware = createOpaEnvironmentMiddleware(configMock);
 
-        const req = mockRequest({ params: { environment: '' } as Record<string, string> });
+        const req = mockRequest({ params: { environment: '' } });
         const res = mockResponse();
         const next: NextFunction = vi.fn();
 
@@ -111,7 +111,7 @@ describe('opaMiddleware', () => {
         configMock.get.mockReturnValue({ prod: 'http://opa-prod:8181' });
         const middleware = createOpaEnvironmentMiddleware(configMock);
 
-        const req = mockRequest({ params: { environment: 'nonexistent' } as Record<string, string> });
+        const req = mockRequest({ params: { environment: 'nonexistent' } });
         const res = mockResponse();
         const next: NextFunction = vi.fn();
 

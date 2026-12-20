@@ -14,7 +14,7 @@ export class CapabilitiesManager {
   ) {}
 
   public getCapabilities(): CapabilitiesResponse {
-    this.logger.info({ msg: 'getting capabilities' });
+    this.logger.debug({ msg: 'getting capabilities' });
 
     const opaEnabled = this.config.get('opa.enabled');
 

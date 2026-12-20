@@ -6,7 +6,7 @@ WORKDIR /tmp/buildApp
 COPY ./package*.json ./
 COPY .husky/ .husky/
 
-RUN npm install
+RUN npm ci
 COPY . .
 RUN npm run build
 
@@ -23,7 +23,7 @@ WORKDIR /usr/src/app
 COPY --chown=node:node package*.json ./
 COPY .husky/ .husky/
 
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 COPY --chown=node:node --from=build /tmp/buildApp/dist .
 COPY --chown=node:node ./config ./config
