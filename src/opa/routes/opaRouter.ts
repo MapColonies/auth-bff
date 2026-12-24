@@ -2,9 +2,9 @@ import { Router, type Request, type Response } from 'express';
 import httpStatus from 'http-status-codes';
 import type { FactoryFunction } from 'tsyringe';
 import { createProxyMiddleware } from 'http-proxy-middleware';
-import { DEFAULT_PROXY_TIMEOUT_MS, PROXY_CLIENT_TIMEOUT_GRACE_MS, SERVICES } from '@common/constants';
+import { DEFAULT_PROXY_TIMEOUT_MS, SERVICES } from '@common/constants';
 import type { ConfigType } from '@common/config';
-import { stripUpstreamCorsHeaders } from '@common/proxy';
+import { createUpstreamDeadline, stripUpstreamCorsHeaders } from '@common/proxy';
 import { authMiddleware } from '@common/middlewares/authMiddleware';
 import { opaMethodFilterMiddleware, opaPathRequiredMiddleware, createOpaEnvironmentMiddleware } from '../middlewares/opaMiddleware';
 
@@ -25,13 +25,13 @@ const opaRouterFactory: FactoryFunction<Router> = (dependencyContainer) => {
     target: 'http://placeholder',
     changeOrigin: true,
     proxyTimeout: timeoutMs,
-    timeout: timeoutMs + PROXY_CLIENT_TIMEOUT_GRACE_MS,
     router: (req) => {
       const environment = (req as Request).params['environment'] ?? '';
       return config.get('opa.servers')?.[environment];
     },
     pathRewrite: (path) => `/v1/data${path}`,
     on: {
+      proxyReq: createUpstreamDeadline(timeoutMs),
       proxyRes: stripUpstreamCorsHeaders,
       error: (err, req, res) => {
         const environment = (req as Request).params['environment'] ?? '';

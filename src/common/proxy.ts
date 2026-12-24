@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http';
+import type { ClientRequest, IncomingMessage } from 'node:http';
 
 /**
  * CORS is decided only by the BFF's own cors() middleware. Upstream Access-Control-* headers
@@ -12,3 +12,12 @@ export const stripUpstreamCorsHeaders = (proxyRes: IncomingMessage): void => {
     }
   }
 };
+
+// proxyTimeout starts only after connect; this also covers unreachable upstreams (→ on.error → 502)
+export const createUpstreamDeadline =
+  (timeoutMs: number) =>
+  (proxyReq: ClientRequest): void => {
+    const timer = setTimeout(() => proxyReq.destroy(new Error(`upstream did not respond within ${timeoutMs}ms`)), timeoutMs);
+    proxyReq.once('response', () => clearTimeout(timer));
+    proxyReq.once('close', () => clearTimeout(timer));
+  };
